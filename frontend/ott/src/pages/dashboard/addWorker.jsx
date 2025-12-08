@@ -8,11 +8,12 @@ import {
   Users, 
   Trash2, 
   Search, 
-  RefreshCw,
-  ChevronDown,
-  Loader
+  RefreshCw, 
+  ChevronDown, 
+  Loader, 
+  DollarSign 
 } from 'lucide-react';
-import API from '@/lib/api'; // Adjust path if needed: '../../lib/api'
+import API from '@/lib/api';
 
 export default function AddWorker() {
   // Form state
@@ -21,14 +22,15 @@ export default function AddWorker() {
     employeeId: '',
     department: 'Shipyard',
     role: 'worker',
-    baseHoursPerDay: 8
+    baseHoursPerDay: 8,
+    monthlySalary: 0,
   });
-  
+
   // UI state
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  
+
   // Workers list state
   const [workers, setWorkers] = useState([]);
   const [loadingWorkers, setLoadingWorkers] = useState(false);
@@ -36,7 +38,7 @@ export default function AddWorker() {
   const [filterDepartment, setFilterDepartment] = useState('All');
   const [filterRole, setFilterRole] = useState('All');
   const [showWorkersList, setShowWorkersList] = useState(true);
-  
+
   // Delete confirmation state
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -50,14 +52,15 @@ export default function AddWorker() {
     'Quality Control',
     'Logistics',
     'Administration',
-    'Engineering'
+    'Engineering',
   ];
 
   const roles = [
     { value: 'worker', label: 'Worker' },
     { value: 'supervisor', label: 'Supervisor' },
     { value: 'manager', label: 'Manager' },
-    { value: 'technician', label: 'Technician' }
+    { value: 'technician', label: 'Technician' },
+    {value: 'engineer', label:'Engineer'}
   ];
 
   // Fetch workers on mount
@@ -80,9 +83,9 @@ export default function AddWorker() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [name]: name === 'baseHoursPerDay' ? Number(value) : value
+      [name]: name === 'baseHoursPerDay' || name === 'monthlySalary' ? Number(value) : value,
     }));
     setError('');
     setSuccess('');
@@ -90,9 +93,14 @@ export default function AddWorker() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+
     if (!formData.name.trim()) {
       setError('Worker name is required');
+      return;
+    }
+
+    if (!formData.monthlySalary || formData.monthlySalary <= 0) {
+      setError('Monthly salary must be greater than 0');
       return;
     }
 
@@ -102,23 +110,22 @@ export default function AddWorker() {
 
     try {
       const response = await API.post('/workers', formData);
+      setSuccess(`Worker ${response.data.worker.name} created successfully!`);
 
-      setSuccess(`Worker "${response.data.worker.name}" created successfully!`);
-      
       // Reset form
       setFormData({
         name: '',
         employeeId: '',
         department: 'Shipyard',
         role: 'worker',
-        baseHoursPerDay: 8
+        baseHoursPerDay: 8,
+        monthlySalary: 0,
       });
 
       // Refresh workers list
       fetchWorkers();
 
       setTimeout(() => setSuccess(''), 3000);
-
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to create worker. Please try again.');
     } finally {
@@ -130,14 +137,14 @@ export default function AddWorker() {
     setDeleting(true);
     try {
       await API.delete(`/workers/${workerId}`);
-      
-      const worker = workers.find(w => w._id === workerId);
-      setSuccess(`Worker "${worker?.name}" deleted successfully!`);
-      
+
+      const worker = workers.find((w) => w._id === workerId);
+      setSuccess(`Worker ${worker?.name} deleted successfully!`);
+
       // Remove from local state
-      setWorkers(prev => prev.filter(w => w._id !== workerId));
+      setWorkers((prev) => prev.filter((w) => w._id !== workerId));
       setDeleteConfirm(null);
-      
+
       setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to delete worker');
@@ -152,27 +159,30 @@ export default function AddWorker() {
       employeeId: '',
       department: 'Shipyard',
       role: 'worker',
-      baseHoursPerDay: 8
+      baseHoursPerDay: 8,
+      monthlySalary: 0,
     });
     setError('');
     setSuccess('');
   };
 
   // Filter workers
-  const filteredWorkers = workers.filter(worker => {
-    const matchesSearch = 
+  const filteredWorkers = workers.filter((worker) => {
+    const matchesSearch =
       worker.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (worker.employeeId && worker.employeeId.toLowerCase().includes(searchTerm.toLowerCase()));
-    const matchesDepartment = filterDepartment === 'All' || worker.department === filterDepartment;
+
+    const matchesDepartment =
+      filterDepartment === 'All' || worker.department === filterDepartment;
+
     const matchesRole = filterRole === 'All' || worker.role === filterRole;
-    
+
     return matchesSearch && matchesDepartment && matchesRole;
   });
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-6 lg:mt-0 mt-10">
       <div className="max-w-6xl mx-auto">
-        
         {/* Header */}
         <div className="bg-white rounded-xl shadow-sm p-4 md:p-6 mb-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -185,6 +195,7 @@ export default function AddWorker() {
                 <p className="text-xs md:text-sm text-gray-500">Add new workers and manage existing ones</p>
               </div>
             </div>
+
             <button
               onClick={() => setShowWorkersList(!showWorkersList)}
               className="flex items-center justify-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg transition text-sm font-medium"
@@ -226,14 +237,13 @@ export default function AddWorker() {
 
         {/* Main Content Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          
           {/* Add Worker Form */}
           <div className="bg-white rounded-xl shadow-sm p-4 md:p-6">
             <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
               <UserPlus className="w-5 h-5 text-indigo-600" />
               Add New Worker
             </h2>
-            
+
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Worker Name */}
               <div>
@@ -246,7 +256,7 @@ export default function AddWorker() {
                   name="name"
                   value={formData.name}
                   onChange={handleChange}
-                  placeholder="Enter full name"
+                  placeholder="Enter full name..."
                   className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-sm"
                 />
               </div>
@@ -269,6 +279,7 @@ export default function AddWorker() {
 
               {/* Department & Role - Responsive Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Department */}
                 <div>
                   <label htmlFor="department" className="block text-sm font-medium text-gray-700 mb-1.5">
                     Department
@@ -281,14 +292,17 @@ export default function AddWorker() {
                       onChange={handleChange}
                       className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition bg-white text-sm appearance-none cursor-pointer"
                     >
-                      {departments.map(dept => (
-                        <option key={dept} value={dept}>{dept}</option>
+                      {departments.map((dept) => (
+                        <option key={dept} value={dept}>
+                          {dept}
+                        </option>
                       ))}
                     </select>
                     <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                   </div>
                 </div>
 
+                {/* Role */}
                 <div>
                   <label htmlFor="role" className="block text-sm font-medium text-gray-700 mb-1.5">
                     Role
@@ -301,8 +315,10 @@ export default function AddWorker() {
                       onChange={handleChange}
                       className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition bg-white text-sm appearance-none cursor-pointer"
                     >
-                      {roles.map(role => (
-                        <option key={role.value} value={role.value}>{role.label}</option>
+                      {roles.map((role) => (
+                        <option key={role.value} value={role.value}>
+                          {role.label}
+                        </option>
                       ))}
                     </select>
                     <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
@@ -310,25 +326,48 @@ export default function AddWorker() {
                 </div>
               </div>
 
-              {/* Base Hours Per Day */}
-              <div>
-                <label htmlFor="baseHoursPerDay" className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Base Hours Per Day
-                </label>
-                <input
-                  type="number"
-                  id="baseHoursPerDay"
-                  name="baseHoursPerDay"
-                  value={formData.baseHoursPerDay}
-                  onChange={handleChange}
-                  min="1"
-                  max="24"
-                  step="0.5"
-                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-sm"
-                />
-                <p className="text-xs text-gray-500 mt-1">
-                  Hours before overtime starts (default: 8 hours)
-                </p>
+              {/* Base Hours & Monthly Salary */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Base Hours Per Day */}
+                <div>
+                  <label htmlFor="baseHoursPerDay" className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Base Hours Per Day
+                  </label>
+                  <input
+                    type="number"
+                    id="baseHoursPerDay"
+                    name="baseHoursPerDay"
+                    value={formData.baseHoursPerDay}
+                    onChange={handleChange}
+                    min="1"
+                    max="24"
+                    step="0.5"
+                    className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-sm"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">Hours before overtime starts (default 8 hours)</p>
+                </div>
+
+                {/* Monthly Salary */}
+                <div>
+                  <label htmlFor="monthlySalary" className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Monthly Salary (SGD) <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <DollarSign className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                    <input
+                      type="number"
+                      id="monthlySalary"
+                      name="monthlySalary"
+                      value={formData.monthlySalary}
+                      onChange={handleChange}
+                      min="0"
+                      step="100"
+                      placeholder="e.g., 3000"
+                      className="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-sm"
+                    />
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1">Used to calculate OT pay rates</p>
+                </div>
               </div>
 
               {/* Action Buttons */}
@@ -350,7 +389,7 @@ export default function AddWorker() {
                     </>
                   )}
                 </button>
-                
+
                 <button
                   type="button"
                   onClick={handleReset}
@@ -370,11 +409,9 @@ export default function AddWorker() {
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
                 <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
                   <Users className="w-5 h-5 text-indigo-600" />
-                  All Workers 
-                  <span className="text-sm font-normal text-gray-500">
-                    ({filteredWorkers.length})
-                  </span>
+                  All Workers <span className="text-sm font-normal text-gray-500">({filteredWorkers.length})</span>
                 </h2>
+
                 <button
                   onClick={fetchWorkers}
                   disabled={loadingWorkers}
@@ -407,8 +444,10 @@ export default function AddWorker() {
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white text-sm appearance-none cursor-pointer"
                     >
                       <option value="All">All Departments</option>
-                      {departments.map(dept => (
-                        <option key={dept} value={dept}>{dept}</option>
+                      {departments.map((dept) => (
+                        <option key={dept} value={dept}>
+                          {dept}
+                        </option>
                       ))}
                     </select>
                     <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
@@ -421,8 +460,10 @@ export default function AddWorker() {
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white text-sm appearance-none cursor-pointer"
                     >
                       <option value="All">All Roles</option>
-                      {roles.map(role => (
-                        <option key={role.value} value={role.value}>{role.label}</option>
+                      {roles.map((role) => (
+                        <option key={role.value} value={role.value}>
+                          {role.label}
+                        </option>
                       ))}
                     </select>
                     <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
@@ -442,10 +483,7 @@ export default function AddWorker() {
                     <Users className="w-12 h-12 text-gray-300 mb-2" />
                     <p className="text-gray-500 font-medium">No workers found</p>
                     <p className="text-sm text-gray-400">
-                      {workers.length === 0 
-                        ? 'Add your first worker above' 
-                        : 'Try adjusting your filters'
-                      }
+                      {workers.length === 0 ? 'Add your first worker above' : 'Try adjusting your filters'}
                     </p>
                   </div>
                 ) : (
@@ -455,9 +493,7 @@ export default function AddWorker() {
                       className="flex items-start sm:items-center justify-between p-3 md:p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition gap-3"
                     >
                       <div className="flex-1 min-w-0">
-                        <h3 className="font-medium text-gray-900 truncate">
-                          {worker.name}
-                        </h3>
+                        <h3 className="font-medium text-gray-900 truncate">{worker.name}</h3>
                         <div className="flex flex-wrap gap-1.5 mt-2">
                           {worker.employeeId && (
                             <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">
@@ -473,9 +509,12 @@ export default function AddWorker() {
                           <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded">
                             {worker.baseHoursPerDay}h/day
                           </span>
+                          <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded">
+                            SGD ${worker.monthlySalary}/mo
+                          </span>
                         </div>
                       </div>
-                      
+
                       <button
                         onClick={() => setDeleteConfirm(worker)}
                         className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition shrink-0"
@@ -495,7 +534,9 @@ export default function AddWorker() {
         <div className="bg-blue-50 rounded-lg p-4 mt-6">
           <h3 className="text-sm font-medium text-blue-900 mb-2">Worker Management Info</h3>
           <ul className="text-xs text-blue-700 space-y-1">
-            <li>• Base hours per day determines when overtime starts (default: 8 hours)</li>
+            <li>• Base hours per day determines when overtime starts (default 8 hours)</li>
+            <li>• Monthly salary is required to calculate overtime pay according to contract rates</li>
+            <li>• Hourly rate is automatically calculated based on working days in each month</li>
             <li>• Employee ID is optional but recommended for tracking</li>
             <li>• Deleting a worker will not delete their overtime records</li>
             <li>• Use filters to quickly find workers by department or role</li>
@@ -512,7 +553,7 @@ export default function AddWorker() {
                 </div>
                 <h3 className="text-lg font-semibold text-gray-900">Delete Worker</h3>
               </div>
-              
+
               <p className="text-gray-600 mb-2">
                 Are you sure you want to delete <span className="font-semibold">{deleteConfirm.name}</span>?
               </p>
@@ -528,6 +569,7 @@ export default function AddWorker() {
                 >
                   Cancel
                 </button>
+
                 <button
                   onClick={() => handleDelete(deleteConfirm._id)}
                   disabled={deleting}
