@@ -11,11 +11,15 @@ const PAID_OT_LIMIT_MINUTES = 72 * 60; // 4320 minutes
  */
 export const createWorker = async (req, res) => {
   try {
-    const { name, employeeId, department, role, baseHoursPerDay, monthlySalary } = req.body;
+    const { name, employeeId, department, role, baseHoursPerDay, hourlyRate } = req.body;
 
     // Validation
     if (!name || !name.trim()) {
       return res.status(400).json({ message: 'Worker name is required' });
+    }
+
+    if (!hourlyRate || hourlyRate <= 0) {
+      return res.status(400).json({ message: 'Valid hourly rate is required' });
     }
 
     // Prepare worker data
@@ -24,7 +28,7 @@ export const createWorker = async (req, res) => {
       department: department || 'Shipyard',
       role: role ? role.toLowerCase().trim() : 'worker',
       baseHoursPerDay: baseHoursPerDay || 8,
-      monthlySalary: monthlySalary ? Number(monthlySalary) : 0,
+      hourlyRate: Number(hourlyRate),
     };
 
     // Add employeeId only if provided
@@ -139,7 +143,7 @@ export const getWorkerById = async (req, res) => {
  */
 export const updateWorker = async (req, res) => {
   try {
-    const { name, employeeId, department, role, baseHoursPerDay, monthlySalary } = req.body;
+    const { name, employeeId, department, role, baseHoursPerDay, hourlyRate } = req.body;
 
     const updateData = {};
 
@@ -148,7 +152,7 @@ export const updateWorker = async (req, res) => {
     if (department) updateData.department = department;
     if (role) updateData.role = role.toLowerCase().trim();
     if (baseHoursPerDay !== undefined) updateData.baseHoursPerDay = Number(baseHoursPerDay);
-    if (monthlySalary !== undefined) updateData.monthlySalary = Number(monthlySalary);
+    if (hourlyRate !== undefined) updateData.hourlyRate = Number(hourlyRate);
 
     const worker = await Worker.findByIdAndUpdate(
       req.params.id, 

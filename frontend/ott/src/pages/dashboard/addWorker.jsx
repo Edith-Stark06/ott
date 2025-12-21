@@ -11,7 +11,7 @@ import {
   RefreshCw, 
   ChevronDown, 
   Loader, 
-  DollarSign 
+  Clock 
 } from 'lucide-react';
 import API from '@/lib/api';
 
@@ -23,7 +23,6 @@ export default function AddWorker() {
     department: 'Shipyard',
     role: 'worker',
     baseHoursPerDay: 8,
-    monthlySalary: 0,
   });
 
   // UI state
@@ -60,7 +59,7 @@ export default function AddWorker() {
     { value: 'supervisor', label: 'Supervisor' },
     { value: 'manager', label: 'Manager' },
     { value: 'technician', label: 'Technician' },
-    {value: 'engineer', label:'Engineer'}
+    { value: 'engineer', label: 'Engineer' }
   ];
 
   // Fetch workers on mount
@@ -85,7 +84,7 @@ export default function AddWorker() {
     const { name, value } = e.target;
     setFormData((prev) => ({
       ...prev,
-      [name]: name === 'baseHoursPerDay' || name === 'monthlySalary' ? Number(value) : value,
+      [name]: name === 'baseHoursPerDay' ? Number(value) : value,
     }));
     setError('');
     setSuccess('');
@@ -96,11 +95,6 @@ export default function AddWorker() {
 
     if (!formData.name.trim()) {
       setError('Worker name is required');
-      return;
-    }
-
-    if (!formData.monthlySalary || formData.monthlySalary <= 0) {
-      setError('Monthly salary must be greater than 0');
       return;
     }
 
@@ -119,7 +113,6 @@ export default function AddWorker() {
         department: 'Shipyard',
         role: 'worker',
         baseHoursPerDay: 8,
-        monthlySalary: 0,
       });
 
       // Refresh workers list
@@ -160,7 +153,6 @@ export default function AddWorker() {
       department: 'Shipyard',
       role: 'worker',
       baseHoursPerDay: 8,
-      monthlySalary: 0,
     });
     setError('');
     setSuccess('');
@@ -258,6 +250,7 @@ export default function AddWorker() {
                   onChange={handleChange}
                   placeholder="Enter full name..."
                   className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-sm"
+                  required
                 />
               </div>
 
@@ -326,13 +319,13 @@ export default function AddWorker() {
                 </div>
               </div>
 
-              {/* Base Hours & Monthly Salary */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Base Hours Per Day */}
-                <div>
-                  <label htmlFor="baseHoursPerDay" className="block text-sm font-medium text-gray-700 mb-1.5">
-                    Base Hours Per Day
-                  </label>
+              {/* Base Hours Per Day */}
+              <div>
+                <label htmlFor="baseHoursPerDay" className="block text-sm font-medium text-gray-700 mb-1.5">
+                  Base Hours Per Day
+                </label>
+                <div className="relative">
+                  <Clock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                   <input
                     type="number"
                     id="baseHoursPerDay"
@@ -342,32 +335,12 @@ export default function AddWorker() {
                     min="1"
                     max="24"
                     step="0.5"
-                    className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-sm"
+                    className="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-sm"
                   />
-                  <p className="text-xs text-gray-500 mt-1">Hours before overtime starts (default 8 hours)</p>
                 </div>
-
-                {/* Monthly Salary */}
-                <div>
-                  <label htmlFor="monthlySalary" className="block text-sm font-medium text-gray-700 mb-1.5">
-                    Monthly Salary (SGD) <span className="text-red-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <DollarSign className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                    <input
-                      type="number"
-                      id="monthlySalary"
-                      name="monthlySalary"
-                      value={formData.monthlySalary}
-                      onChange={handleChange}
-                      min="0"
-                      step="100"
-                      placeholder="e.g., 3000"
-                      className="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-sm"
-                    />
-                  </div>
-                  <p className="text-xs text-gray-500 mt-1">Used to calculate OT pay rates</p>
-                </div>
+                <p className="text-xs text-gray-500 mt-1">
+                  Standard working hours per day before overtime (default: 8 hours)
+                </p>
               </div>
 
               {/* Action Buttons */}
@@ -506,11 +479,9 @@ export default function AddWorker() {
                           <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded capitalize">
                             {worker.role}
                           </span>
-                          <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded">
+                          <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
                             {worker.baseHoursPerDay}h/day
-                          </span>
-                          <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded">
-                            SGD ${worker.monthlySalary}/mo
                           </span>
                         </div>
                       </div>
@@ -534,12 +505,12 @@ export default function AddWorker() {
         <div className="bg-blue-50 rounded-lg p-4 mt-6">
           <h3 className="text-sm font-medium text-blue-900 mb-2">Worker Management Info</h3>
           <ul className="text-xs text-blue-700 space-y-1">
-            <li>• Base hours per day determines when overtime starts (default 8 hours)</li>
-            <li>• Monthly salary is required to calculate overtime pay according to contract rates</li>
-            <li>• Hourly rate is automatically calculated based on working days in each month</li>
-            <li>• Employee ID is optional but recommended for tracking</li>
+            <li>• Base hours per day determines when overtime tracking starts (default: 8 hours)</li>
+            <li>• Overtime minutes are tracked separately from salary calculations</li>
+            <li>• Employee ID is optional but recommended for easier identification</li>
             <li>• Deleting a worker will not delete their overtime records</li>
             <li>• Use filters to quickly find workers by department or role</li>
+            <li>• Salary calculations are done manually based on tracked overtime hours</li>
           </ul>
         </div>
 
@@ -595,3 +566,4 @@ export default function AddWorker() {
     </div>
   );
 }
+s

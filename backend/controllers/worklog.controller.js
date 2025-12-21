@@ -9,26 +9,7 @@ const DEFAULT_BASE_HOURS = 8; // Default base working hours per day
 const WEEKDAY_MINIMUM_OT_MINUTES = 90; // 1.5 hours minimum for weekdays
 
 /**
- * Helper function to calculate working days in a specific month/year (excluding Sundays)
- */
-function getWorkingDaysInMonth(month, year) {
-  const daysInMonth = new Date(year, month, 0).getDate();
-  let workingDays = 0;
-  
-  for (let day = 1; day <= daysInMonth; day++) {
-    const date = new Date(year, month - 1, day);
-    const dayOfWeek = date.getDay();
-    // Exclude Sundays (0)
-    if (dayOfWeek !== 0) {
-      workingDays++;
-    }
-  }
-  
-  return workingDays;
-}
-
-/**
- * ✅ FIXED: Parse date + time string into a Date object using LOCAL timezone
+ * Parse date + time string into a Date object using LOCAL timezone
  */
 function parseDateTime(dateDay, timeStr) {
   if (!timeStr) return null;
@@ -61,7 +42,7 @@ function parseDateTime(dateDay, timeStr) {
   // Ensure timeStr is HH:mm:ss
   const full = timeStr.length === 5 ? timeStr + ":00" : timeStr;
   
-  // ✅ CRITICAL FIX: Create date using local timezone components
+  // Create date using local timezone components
   const [year, month, day] = dateStr.split('-').map(Number);
   const [hour, minute, second] = full.split(':').map(Number);
   
@@ -73,7 +54,7 @@ function parseDateTime(dateDay, timeStr) {
  * Check if a date is a rest day (Sunday) or public holiday
  */
 function getDayType(date, isPublicHoliday = false) {
-  // ✅ CRITICAL: Check public holiday FIRST before day of week
+  // Check public holiday FIRST before day of week
   if (isPublicHoliday) return 'publicholiday';
   
   const dayOfWeek = date.getDay();
@@ -83,34 +64,23 @@ function getDayType(date, isPublicHoliday = false) {
 }
 
 /**
- * CORRECTED OVERTIME CALCULATION LOGIC
+ * OVERTIME TRACKING LOGIC (NO PAYMENT CALCULATION)
  * 
  * WEEKDAYS:
  * - If actual OT <= 1.5h: Count as 1.5h (minimum base)
  * - If actual OT > 1.5h: Count actual OT hours
- * - Rate: 1.5x hourly rate
  * 
  * REST DAYS & PUBLIC HOLIDAYS:
  * - NO base hours deduction
  * - Count actual worked hours (minus lunch if selected)
  * - Multiply by 2 for equivalent OT hours
- * - Rate: Special formulas based on hours worked
  */
-function calculateOvertimePay(worker, totalWorkedMinutes, dayType, month, year) {
+function calculateOvertimeMinutes(worker, totalWorkedMinutes, dayType) {
   const baseHoursPerDay = worker.baseHoursPerDay || DEFAULT_BASE_HOURS;
   const baseMinutes = baseHoursPerDay * 60;
-  
-  // Calculate hourly rate based on working days in the specific month
-  const workingDays = getWorkingDaysInMonth(month, year);
-  const hoursPerMonth = baseHoursPerDay * workingDays;
-  const hourlyRate = worker.monthlySalary / hoursPerMonth;
-  const dailySalary = worker.monthlySalary / workingDays;
 
   let overtimeMinutes = 0;
   let baseMinutesDeducted = 0;
-  let overtimeRate = 1.5;
-  let overtimePayAmount = 0;
-  let basePayAmount = 0;
 
   if (dayType === 'weekday') {
     // WEEKDAY LOGIC: Apply 1.5h minimum rule
@@ -124,10 +94,6 @@ function calculateOvertimePay(worker, totalWorkedMinutes, dayType, month, year) 
       } else {
         overtimeMinutes = actualOT; // Actual OT if more than 1.5h
       }
-      
-      // Calculate pay: 1.5x hourly rate
-      overtimeRate = 1.5;
-      overtimePayAmount = (overtimeMinutes / 60) * hourlyRate * overtimeRate;
     } else {
       overtimeMinutes = 0;
       baseMinutesDeducted = 0;
@@ -137,46 +103,11 @@ function calculateOvertimePay(worker, totalWorkedMinutes, dayType, month, year) 
     // REST DAY & PUBLIC HOLIDAY LOGIC: No base deduction, multiply by 2
     baseMinutesDeducted = 0; // No base hours deduction
     overtimeMinutes = totalWorkedMinutes * 2; // Double the worked hours
-    
-    const actualWorkedHours = totalWorkedMinutes / 60;
-    
-    if (dayType === 'restday') {
-      // Rest day rates
-      if (actualWorkedHours <= 4) {
-        // Half day or less: 1 day's salary
-        basePayAmount = dailySalary;
-        overtimePayAmount = dailySalary;
-        overtimeRate = 0; // Special rate indicator
-      } else if (actualWorkedHours <= baseHoursPerDay) {
-        // Up to 1 full day: 2 days' salary
-        basePayAmount = dailySalary * 2;
-        overtimePayAmount = dailySalary * 2;
-        overtimeRate = 0; // Special rate indicator
-      } else {
-        // Beyond 1 day: 2 days' salary + 1.5x for hours beyond base hours
-        basePayAmount = dailySalary * 2;
-        const extraHours = actualWorkedHours - baseHoursPerDay;
-        overtimeRate = 1.5;
-        const additionalPay = extraHours * hourlyRate * overtimeRate;
-        overtimePayAmount = basePayAmount + additionalPay;
-      }
-    } else if (dayType === 'publicholiday') {
-      // Public holidays: Extra day's salary + 1.5x for all hours worked
-      basePayAmount = dailySalary; // Extra day's salary
-      overtimeRate = 1.5;
-      const overtimePay = actualWorkedHours * hourlyRate * overtimeRate;
-      overtimePayAmount = basePayAmount + overtimePay;
-    }
   }
 
   return {
     overtimeMinutes,
     baseMinutesDeducted,
-    overtimeRate,
-    overtimePayAmount: Math.round(overtimePayAmount * 100) / 100,
-    basePayAmount: Math.round(basePayAmount * 100) / 100,
-    hourlyRate: Math.round(hourlyRate * 100) / 100,
-    workingDaysInMonth: workingDays,
   };
 }
 
@@ -196,7 +127,6 @@ export const addWorkLog = async (req, res) => {
       isPublicHoliday = false
     } = req.body;
 
-    // 🔍 DEBUG: Log the incoming request
     console.log('\n🔍 === WORKLOG REQUEST DEBUG ===');
     console.log('📅 Date received:', date, '| Type:', typeof date);
     console.log('🎉 isPublicHoliday:', isPublicHoliday, '| Type:', typeof isPublicHoliday);
@@ -215,13 +145,6 @@ export const addWorkLog = async (req, res) => {
       return res.status(404).json({ message: "Worker not found" });
     }
 
-    // Check if worker has salary configured
-    if (!worker.monthlySalary || worker.monthlySalary === 0) {
-      return res.status(400).json({
-        message: "Worker salary not configured. Please update worker's monthly salary first."
-      });
-    }
-
     // Parse start and end times
     const start = parseDateTime(date, otStart);
     let end = parseDateTime(date, otEnd);
@@ -230,7 +153,6 @@ export const addWorkLog = async (req, res) => {
       return res.status(400).json({ message: "Invalid start or end time" });
     }
 
-    // ✅ DEBUG: Check parsed date
     console.log('📊 Parsed start date:', start);
     console.log('📊 Start date string:', start.toString());
     console.log('🗓️  Day of week:', start.getDay(), '(0=Sunday, 1=Monday, ..., 6=Saturday)');
@@ -248,7 +170,7 @@ export const addWorkLog = async (req, res) => {
       totalWorkedMinutes = Math.max(totalWorkedMinutes - 60, 0);
     }
 
-    // Determine day type - PUBLIC HOLIDAY CHECK FIRST
+    // Determine day type
     const dayType = getDayType(start, isPublicHoliday);
 
     console.log('🎯 Detected dayType:', dayType);
@@ -258,22 +180,19 @@ export const addWorkLog = async (req, res) => {
     const month = start.getMonth() + 1;
     const year = start.getFullYear();
 
-    // Calculate overtime with CORRECTED logic
-    const otCalculation = calculateOvertimePay(
+    // Calculate overtime
+    const otCalculation = calculateOvertimeMinutes(
       worker,
       totalWorkedMinutes,
-      dayType,
-      month,
-      year
+      dayType
     );
 
     console.log('💰 Overtime calculation:');
     console.log('   - Overtime minutes:', otCalculation.overtimeMinutes);
     console.log('   - Base minutes deducted:', otCalculation.baseMinutesDeducted);
-    console.log('   - Pay amount:', otCalculation.overtimePayAmount);
     console.log('========================\n');
 
-    // ✅ FIXED VALIDATION: Only check for weekdays, NOT for rest days/public holidays
+    // Validation for weekdays
     if (dayType === 'weekday' && otCalculation.overtimeMinutes <= 0) {
       const baseHoursPerDay = worker.baseHoursPerDay || DEFAULT_BASE_HOURS;
       const workedHours = Math.floor(totalWorkedMinutes / 60);
@@ -295,7 +214,7 @@ export const addWorkLog = async (req, res) => {
       });
     }
 
-    // ✅ NEW VALIDATION: For rest days/public holidays, must have worked time
+    // Validation for rest days/public holidays
     if ((dayType === 'restday' || dayType === 'publicholiday') && totalWorkedMinutes <= 0) {
       console.log('❌ Rest/Public holiday validation failed - no worked time');
       
@@ -318,13 +237,6 @@ export const addWorkLog = async (req, res) => {
     const paidMinutes = Math.min(otCalculation.overtimeMinutes, remainingPaidMinutes);
     const unpaidMinutes = otCalculation.overtimeMinutes - paidMinutes;
 
-    // Calculate paid portion of OT pay
-    const paidRatio = otCalculation.overtimeMinutes > 0
-      ? paidMinutes / otCalculation.overtimeMinutes
-      : 0;
-    const paidAmount = otCalculation.overtimePayAmount * paidRatio;
-    const unpaidAmount = otCalculation.overtimePayAmount * (1 - paidRatio);
-
     // Create the work log
     const newLog = await WorkLog.create({
       workerId,
@@ -335,8 +247,8 @@ export const addWorkLog = async (req, res) => {
       totalWorkedMinutes,
       baseMinutesDeducted: otCalculation.baseMinutesDeducted,
       durationMinutes: otCalculation.overtimeMinutes,
-      overtimeRate: otCalculation.overtimeRate,
-      overtimePayAmount: paidAmount,
+      overtimeRate: 0,
+      overtimePayAmount: 0,
       paidMinutes,
       unpaidMinutes,
       month,
@@ -352,7 +264,7 @@ export const addWorkLog = async (req, res) => {
           totalOvertimeMinutes: otCalculation.overtimeMinutes,
           totalPaidMinutes: paidMinutes,
           totalUnpaidMinutes: unpaidMinutes,
-          totalOvertimePayAmount: paidAmount,
+          totalOvertimePayAmount: 0,
         },
         $setOnInsert: { workerId, month, year }
       },
@@ -369,17 +281,10 @@ export const addWorkLog = async (req, res) => {
         totalWorkedMinutes,
         lunchDeducted: deductLunch ? 60 : 0,
         baseHoursDeducted: otCalculation.baseMinutesDeducted / 60,
-        overtimeRate: otCalculation.overtimeRate,
-        basePayAmount: otCalculation.basePayAmount,
-        hourlyRate: otCalculation.hourlyRate,
-        workingDaysInMonth: otCalculation.workingDaysInMonth,
       },
       overtimeMinutes: otCalculation.overtimeMinutes,
-      overtimePayAmount: otCalculation.overtimePayAmount,
       paidMinutes,
-      paidAmount: Math.round(paidAmount * 100) / 100,
       unpaidMinutes,
-      unpaidAmount: Math.round(unpaidAmount * 100) / 100,
       remainingPaidMinutesAfter: Math.max(remainingPaidMinutes - paidMinutes, 0),
     });
 
@@ -430,13 +335,11 @@ export const getWorkLogsByWorker = async (req, res) => {
       acc.totalOvertimeMinutes += log.durationMinutes || 0;
       acc.totalPaidMinutes += log.paidMinutes || 0;
       acc.totalUnpaidMinutes += log.unpaidMinutes || 0;
-      acc.totalOvertimePayAmount += log.overtimePayAmount || 0;
       return acc;
     }, {
       totalOvertimeMinutes: 0,
       totalPaidMinutes: 0,
       totalUnpaidMinutes: 0,
-      totalOvertimePayAmount: 0
     });
 
     return res.json({
@@ -470,7 +373,7 @@ export const getAllWorkLogs = async (req, res) => {
     }
 
     let logs = await WorkLog.find(query)
-      .populate('workerId', 'name employeeId department role baseHoursPerDay monthlySalary')
+      .populate('workerId', 'name employeeId department role baseHoursPerDay')
       .sort({ date: -1, createdAt: -1 })
       .lean();
 
@@ -539,16 +442,14 @@ export const updateWorkLog = async (req, res) => {
     const month = existingLog.month;
     const year = existingLog.year;
 
-    // Recalculate with CORRECTED logic
-    const otCalculation = calculateOvertimePay(
+    // Recalculate overtime
+    const otCalculation = calculateOvertimeMinutes(
       worker,
       totalWorkedMinutes,
-      dayType,
-      month,
-      year
+      dayType
     );
 
-    // ✅ FIXED VALIDATION for update as well
+    // Validation
     if (dayType === 'weekday' && otCalculation.overtimeMinutes <= 0) {
       return res.status(400).json({
         message: `No overtime to record after update. Worked hours are within base hours.`
@@ -564,7 +465,6 @@ export const updateWorkLog = async (req, res) => {
     const oldOvertimeMinutes = existingLog.durationMinutes;
     const oldPaidMinutes = existingLog.paidMinutes;
     const oldUnpaidMinutes = existingLog.unpaidMinutes;
-    const oldPayAmount = existingLog.overtimePayAmount;
 
     const summary = await OvertimeSummary.findOne({
       workerId: existingLog.workerId,
@@ -578,19 +478,14 @@ export const updateWorkLog = async (req, res) => {
     const newPaidMinutes = Math.min(otCalculation.overtimeMinutes, remainingPaid);
     const newUnpaidMinutes = otCalculation.overtimeMinutes - newPaidMinutes;
 
-    const paidRatio = otCalculation.overtimeMinutes > 0
-      ? newPaidMinutes / otCalculation.overtimeMinutes
-      : 0;
-    const newPaidAmount = otCalculation.overtimePayAmount * paidRatio;
-
     existingLog.otStart = newOtStart;
     existingLog.otEnd = newOtEnd;
     existingLog.dayType = dayType;
     existingLog.totalWorkedMinutes = totalWorkedMinutes;
     existingLog.baseMinutesDeducted = otCalculation.baseMinutesDeducted;
     existingLog.durationMinutes = otCalculation.overtimeMinutes;
-    existingLog.overtimeRate = otCalculation.overtimeRate;
-    existingLog.overtimePayAmount = newPaidAmount;
+    existingLog.overtimeRate = 0;
+    existingLog.overtimePayAmount = 0;
     existingLog.paidMinutes = newPaidMinutes;
     existingLog.unpaidMinutes = newUnpaidMinutes;
     if (notes !== undefined) existingLog.notes = notes.trim();
@@ -604,7 +499,7 @@ export const updateWorkLog = async (req, res) => {
           totalOvertimeMinutes: otCalculation.overtimeMinutes - oldOvertimeMinutes,
           totalPaidMinutes: newPaidMinutes - oldPaidMinutes,
           totalUnpaidMinutes: newUnpaidMinutes - oldUnpaidMinutes,
-          totalOvertimePayAmount: newPaidAmount - oldPayAmount,
+          totalOvertimePayAmount: 0,
         },
       }
     );
@@ -614,7 +509,6 @@ export const updateWorkLog = async (req, res) => {
       log: existingLog,
       paidMinutes: newPaidMinutes,
       unpaidMinutes: newUnpaidMinutes,
-      paidAmount: Math.round(newPaidAmount * 100) / 100,
     });
 
   } catch (err) {
@@ -650,7 +544,7 @@ export const deleteWorkLog = async (req, res) => {
           totalOvertimeMinutes: -log.durationMinutes,
           totalPaidMinutes: -log.paidMinutes,
           totalUnpaidMinutes: -log.unpaidMinutes,
-          totalOvertimePayAmount: -log.overtimePayAmount,
+          totalOvertimePayAmount: 0,
         },
       }
     );
@@ -665,7 +559,6 @@ export const deleteWorkLog = async (req, res) => {
         overtimeMinutes: log.durationMinutes,
         paidMinutes: log.paidMinutes,
         unpaidMinutes: log.unpaidMinutes,
-        payAmount: log.overtimePayAmount,
       }
     });
 
@@ -717,14 +610,12 @@ export const getWorkerOvertimeSummary = async (req, res) => {
         totalOvertimeMinutes: 0,
         totalPaidMinutes: 0,
         totalUnpaidMinutes: 0,
-        totalOvertimePayAmount: 0,
         remainingPaidMinutes: PAID_OT_LIMIT_MINUTES,
       },
       previousMonth: previousSummary || {
         totalOvertimeMinutes: 0,
         totalPaidMinutes: 0,
         totalUnpaidMinutes: 0,
-        totalOvertimePayAmount: 0,
         remainingPaidMinutes: PAID_OT_LIMIT_MINUTES,
       },
       remainingPaidMinutes: Math.max(remainingPaidMinutes, 0),

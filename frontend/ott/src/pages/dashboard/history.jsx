@@ -19,7 +19,6 @@ import {
   Plus,
   CheckCircle,
   Sun,
-  DollarSign,
   ArrowRight,
   ArrowLeft,
   Coffee,
@@ -314,14 +313,12 @@ export default function History() {
     const totalOTMinutes = filteredWorkLogs.reduce((sum, log) => sum + (log.durationMinutes || 0), 0);
     const totalPaidMinutes = filteredWorkLogs.reduce((sum, log) => sum + (log.paidMinutes || 0), 0);
     const totalUnpaidMinutes = filteredWorkLogs.reduce((sum, log) => sum + (log.unpaidMinutes || 0), 0);
-    const totalPayAmount = filteredWorkLogs.reduce((sum, log) => sum + (log.overtimePayAmount || 0), 0);
 
     return {
       totalWorkedHours: (totalWorkedMinutes / 60).toFixed(1),
       totalOTHours: (totalOTMinutes / 60).toFixed(1),
       totalPaidHours: (totalPaidMinutes / 60).toFixed(1),
       totalUnpaidHours: (totalUnpaidMinutes / 60).toFixed(1),
-      totalPayAmount: totalPayAmount.toFixed(2),
       entries: filteredWorkLogs.length,
     };
   }, [filteredWorkLogs]);
@@ -383,20 +380,6 @@ export default function History() {
       default:
         return 'bg-gray-100 text-gray-700';
     }
-  };
-
-  const getOvertimeRateText = (log) => {
-    if (log.dayType === 'weekday') {
-      return '1.5x rate';
-    } else if (log.dayType === 'restday') {
-      const hours = log.totalWorkedMinutes / 60;
-      if (hours <= 4) return '1 day salary';
-      if (hours <= 8) return '2 days salary';
-      return '2 days + 1.5x';
-    } else if (log.dayType === 'publicholiday') {
-      return 'Extra day + 1.5x';
-    }
-    return 'N/A';
   };
 
   return (
@@ -514,10 +497,6 @@ export default function History() {
                   <Clock className="w-4 h-4" />
                   Base: {selectedWorker.baseHoursPerDay || 8}h/day
                 </span>
-                <span className="flex items-center gap-1">
-                  <DollarSign className="w-4 h-4" />
-                  SGD ${selectedWorker.monthlySalary}/mo
-                </span>
               </div>
             </div>
           )}
@@ -525,7 +504,7 @@ export default function History() {
 
         {/* Stats Cards */}
         {selectedWorkerId && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
             <div className="bg-white border-2 border-blue-100 rounded-xl p-4 md:p-5">
               <p className="text-blue-600 text-xs md:text-sm font-medium mb-1">Total Worked</p>
               <p className="text-2xl md:text-3xl font-bold text-blue-700">
@@ -541,7 +520,7 @@ export default function History() {
               <p className="text-2xl md:text-3xl font-bold text-emerald-700">
                 {loadingLogs ? '—' : displayTotals.totalOTHours}h
               </p>
-              <p className="text-xs text-gray-500 mt-1">Overtime hours worked</p>
+              <p className="text-xs text-gray-500 mt-1">Overtime hours tracked</p>
             </div>
 
             <div className="bg-white border-2 border-amber-100 rounded-xl p-4 md:p-5">
@@ -550,12 +529,6 @@ export default function History() {
                 {displayTotals.totalPaidHours}h / {displayTotals.totalUnpaidHours}h
               </p>
               <p className="text-xs text-gray-500 mt-1">OT breakdown</p>
-            </div>
-
-            <div className="bg-white border-2 border-green-100 rounded-xl p-4 md:p-5">
-              <p className="text-green-600 text-xs md:text-sm font-medium mb-1">Total OT Pay</p>
-              <p className="text-xl md:text-2xl font-bold text-green-700">SGD ${displayTotals.totalPayAmount}</p>
-              <p className="text-xs text-gray-500 mt-1">Payment amount</p>
             </div>
           </div>
         )}
@@ -665,14 +638,6 @@ export default function History() {
                         {log.unpaidMinutes > 0 && (
                           <span className="text-red-600">Unpaid: {formatDuration(log.unpaidMinutes)}</span>
                         )}
-                        <span className="flex items-center gap-1 text-green-600 font-semibold">
-                          <DollarSign className="w-4 h-4" />
-                          SGD ${(log.overtimePayAmount || 0).toFixed(2)}
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-gray-500">
-                        <span>Rate: {getOvertimeRateText(log)}</span>
                       </div>
 
                       {log.notes && (
@@ -776,16 +741,6 @@ export default function History() {
                     />
                   </div>
                 </div>
-
-                {/* Total Pay for Month */}
-                <div className="mt-4 p-4 bg-green-50 rounded-lg">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-green-900">Total OT Pay (Month)</span>
-                    <span className="text-xl font-bold text-green-700">
-                      SGD ${(monthlySummary.totalPayAmount || 0).toFixed(2)}
-                    </span>
-                  </div>
-                </div>
               </>
             )}
           </div>
@@ -801,7 +756,8 @@ export default function History() {
             <li>• Stats cards show totals for currently filtered view</li>
             <li>• Click View, Edit, or Delete icons on each entry to manage</li>
             <li>• Monthly summary shows totals for the selected month</li>
-            <li>• Maximum paid overtime is 72 hours per month</li>
+            <li>• Maximum paid overtime tracking is 72 hours per month</li>
+            <li>• Payment calculations are done manually based on tracked hours</li>
           </ul>
         </div>
 
@@ -875,19 +831,6 @@ export default function History() {
                   <div className="bg-amber-50 rounded-lg p-4">
                     <p className="text-xs text-amber-600 mb-1">Unpaid OT</p>
                     <p className="text-lg font-bold text-amber-700">{formatDuration(viewModal.unpaidMinutes)}</p>
-                  </div>
-                </div>
-
-                <div className="bg-emerald-50 rounded-lg p-4">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-sm text-emerald-700">OT Rate</span>
-                    <span className="text-sm font-semibold text-emerald-800">{getOvertimeRateText(viewModal)}</span>
-                  </div>
-                  <div className="flex justify-between items-center border-t border-emerald-200 pt-2">
-                    <span className="text-sm font-medium text-emerald-900">Total OT Pay</span>
-                    <span className="text-xl font-bold text-emerald-700">
-                      SGD ${(viewModal.overtimePayAmount || 0).toFixed(2)}
-                    </span>
                   </div>
                 </div>
 

@@ -20,6 +20,8 @@ export default function EnterOT() {
     date: '',
     otStart: '',
     otEnd: '',
+    otStartPeriod: 'AM',
+    otEndPeriod: 'PM',
     deductLunch: true,
     isPublicHoliday: false,
     notes: '',
@@ -58,13 +60,28 @@ export default function EnterOT() {
     }
   };
 
+  // Convert 12-hour format to 24-hour format
+  const convertTo24Hour = (time12h, period) => {
+    if (!time12h) return '';
+    
+    let [hours, minutes] = time12h.split(':').map(Number);
+    
+    if (period === 'PM' && hours !== 12) {
+      hours += 12;
+    } else if (period === 'AM' && hours === 12) {
+      hours = 0;
+    }
+    
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+  };
+
   useEffect(() => {
     if (selectedWorker && formData.otStart && formData.otEnd && formData.date) {
       calculatePreview();
     } else {
       setCalculation(null);
     }
-  }, [formData.otStart, formData.otEnd, formData.deductLunch, formData.isPublicHoliday, formData.date, selectedWorker]);
+  }, [formData.otStart, formData.otEnd, formData.otStartPeriod, formData.otEndPeriod, formData.deductLunch, formData.isPublicHoliday, formData.date, selectedWorker]);
 
   const calculatePreview = () => {
     if (!selectedWorker || !formData.otStart || !formData.otEnd) {
@@ -73,8 +90,12 @@ export default function EnterOT() {
     }
 
     try {
-      const [startHour, startMin] = formData.otStart.split(':').map(Number);
-      const [endHour, endMin] = formData.otEnd.split(':').map(Number);
+      // Convert 12-hour to 24-hour format
+      const start24 = convertTo24Hour(formData.otStart, formData.otStartPeriod);
+      const end24 = convertTo24Hour(formData.otEnd, formData.otEndPeriod);
+
+      const [startHour, startMin] = start24.split(':').map(Number);
+      const [endHour, endMin] = end24.split(':').map(Number);
 
       let startMinutes = startHour * 60 + startMin;
       let endMinutes = endHour * 60 + endMin;
@@ -91,7 +112,7 @@ export default function EnterOT() {
         totalWorkedMinutes = Math.max(totalWorkedMinutes - 60, 0);
       }
 
-      // ✅ Parse date correctly using local timezone
+      // Parse date correctly using local timezone
       const [year, month, day] = formData.date.split('-').map(Number);
       const dateObj = new Date(year, month - 1, day);
       const dayOfWeek = dateObj.getDay();
@@ -102,12 +123,6 @@ export default function EnterOT() {
       } else if (dayOfWeek === 0) {
         dayType = 'restday';
       }
-
-      console.log('🔍 Frontend Preview Calculation:');
-      console.log('   Date:', formData.date);
-      console.log('   Parsed Date:', dateObj.toString());
-      console.log('   Day of Week:', dayOfWeek, '(0=Sunday)');
-      console.log('   Day Type:', dayType);
 
       const baseHoursPerDay = selectedWorker.baseHoursPerDay || 8;
       const baseMinutes = baseHoursPerDay * 60;
@@ -240,11 +255,15 @@ export default function EnterOT() {
     setSuccess('');
 
     try {
+      // Convert 12-hour to 24-hour format for API
+      const otStart24 = convertTo24Hour(formData.otStart, formData.otStartPeriod);
+      const otEnd24 = convertTo24Hour(formData.otEnd, formData.otEndPeriod);
+
       const payload = {
         workerId: formData.workerId,
         date: formData.date,
-        otStart: formData.otStart,
-        otEnd: formData.otEnd,
+        otStart: otStart24,
+        otEnd: otEnd24,
         deductLunch: formData.deductLunch,
         isPublicHoliday: formData.isPublicHoliday,
         notes: formData.notes.trim(),
@@ -261,6 +280,8 @@ export default function EnterOT() {
         date: '',
         otStart: '',
         otEnd: '',
+        otStartPeriod: 'AM',
+        otEndPeriod: 'PM',
         deductLunch: true,
         isPublicHoliday: false,
         notes: '',
@@ -283,6 +304,8 @@ export default function EnterOT() {
       date: '',
       otStart: '',
       otEnd: '',
+      otStartPeriod: 'AM',
+      otEndPeriod: 'PM',
       deductLunch: true,
       isPublicHoliday: false,
       notes: '',
@@ -296,7 +319,6 @@ export default function EnterOT() {
   const getDayTypeDisplay = () => {
     if (!formData.date) return null;
 
-    // ✅ Parse date correctly using local timezone
     const [year, month, day] = formData.date.split('-').map(Number);
     const dateObj = new Date(year, month - 1, day);
     const dayOfWeek = dateObj.getDay();
@@ -305,7 +327,7 @@ export default function EnterOT() {
       return {
         type: 'publicholiday',
         label: 'Public Holiday',
-        description: 'OT Rate: Extra day salary + 1.5x rate',
+        description: 'All hours tracked as overtime (×2 equivalent)',
         icon: CalendarCheck,
         color: 'purple',
       };
@@ -315,7 +337,7 @@ export default function EnterOT() {
       return {
         type: 'restday',
         label: 'Rest Day (Sunday)',
-        description: 'OT Rate: 1 day salary',
+        description: 'All hours tracked as overtime (×2 equivalent)',
         icon: Moon,
         color: 'amber',
       };
@@ -324,7 +346,7 @@ export default function EnterOT() {
     return {
       type: 'weekday',
       label: 'Weekday',
-      description: 'OT Rate: 1.5x hourly rate',
+      description: 'Overtime calculated after base hours',
       icon: Sun,
       color: 'blue',
     };
@@ -418,11 +440,6 @@ export default function EnterOT() {
                     <span className="px-2 py-1 bg-green-100 text-green-700 rounded">
                       Base: {selectedWorker.baseHoursPerDay}h/day
                     </span>
-                    {selectedWorker.monthlySalary > 0 && (
-                      <span className="px-2 py-1 bg-amber-100 text-amber-700 rounded">
-                        SGD ${selectedWorker.monthlySalary}/mo
-                      </span>
-                    )}
                   </div>
                 </div>
               )}
@@ -493,38 +510,60 @@ export default function EnterOT() {
               </div>
             )}
 
-            {/* Time In & Time Out */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Time In & Time Out - 12 Hour Format */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Time In */}
               <div>
-                <label htmlFor="otStart" className="text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                <label className="text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
                   <ArrowRight className="w-4 h-4 text-green-600" />
                   Time In <span className="text-red-500">*</span>
                 </label>
-                <input
-                  type="time"
-                  id="otStart"
-                  name="otStart"
-                  value={formData.otStart}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-sm"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="time"
+                    name="otStart"
+                    value={formData.otStart}
+                    onChange={handleChange}
+                    required
+                    className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-sm"
+                  />
+                  <select
+                    name="otStartPeriod"
+                    value={formData.otStartPeriod}
+                    onChange={handleChange}
+                    className="px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-sm bg-white"
+                  >
+                    <option value="AM">AM</option>
+                    <option value="PM">PM</option>
+                  </select>
+                </div>
               </div>
 
+              {/* Time Out */}
               <div>
-                <label htmlFor="otEnd" className="text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
+                <label className="text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
                   <ArrowRight className="w-4 h-4 text-red-600 rotate-180" />
                   Time Out <span className="text-red-500">*</span>
                 </label>
-                <input
-                  type="time"
-                  id="otEnd"
-                  name="otEnd"
-                  value={formData.otEnd}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-sm"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="time"
+                    name="otEnd"
+                    value={formData.otEnd}
+                    onChange={handleChange}
+                    required
+                    className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-sm"
+                  />
+                  <select
+                    name="otEndPeriod"
+                    value={formData.otEndPeriod}
+                    onChange={handleChange}
+                    className="px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition text-sm bg-white"
+                  >
+                    <option value="AM">AM</option>
+                    <option value="PM">PM</option>
+                  </select>
+                </div>
               </div>
             </div>
 
@@ -624,7 +663,7 @@ export default function EnterOT() {
                         <span className={`text-xs font-medium ${
                           calculation.dayType === 'restday' ? 'text-amber-800' : 'text-purple-800'
                         }`}>
-                          OT Equivalent (for payment):
+                          OT Equivalent (for tracking):
                         </span>
                         <span className={`text-sm font-bold ${
                           calculation.dayType === 'restday' ? 'text-amber-900' : 'text-purple-900'
@@ -717,6 +756,7 @@ export default function EnterOT() {
         <div className="bg-blue-50 rounded-lg p-4 mt-6">
           <h3 className="text-sm font-medium text-blue-900 mb-2">Overtime Calculation Rules</h3>
           <ul className="text-xs text-blue-700 space-y-1">
+            <li>• <strong>Time Format:</strong> Select hours and minutes, then choose AM or PM for each time</li>
             <li>• <strong>Weekdays (Mon-Sat):</strong> If OT ≤ 1.5h → counted as 1.5h minimum. If OT &gt; 1.5h → actual OT hours counted</li>
             <li>• <strong>Rest Days (Sunday):</strong> NO base hours. All worked hours counted, then × 2 for OT equivalent</li>
             <li>• <strong>Public Holidays:</strong> NO base hours. All worked hours counted, then × 2 for OT equivalent</li>
